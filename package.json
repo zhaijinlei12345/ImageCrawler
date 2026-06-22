@@ -1,0 +1,9 @@
+{
+  "name": "image-crawler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "网页图片爬虫 - 提取页面所有图片",
+  "scripts": {
+    "start": "node crawler.js"
+  }
+}

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image Crawler - 网页图片提取</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f0f2f5; --surface: #fff;
+    --border: #e0e3e8; --text: #1d2129;
+    --text2: #6b7280; --primary: #2563eb;
+    --primary-h: #1d4ed8; --radius: 8px;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh;
+  }
+  .header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 14px 24px; display: flex; align-items: center; gap: 10px;
+  }
+  .header h1 { font-size: 18px; font-weight: 700; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 20px 24px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 16px; }
+  .card-body { padding: 20px; }
+
+  .url-bar { display: flex; gap: 8px; }
+  .url-bar input {
+    flex: 1; height: 40px; padding: 0 14px;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    font-size: 14px; outline: none;
+  }
+  .url-bar input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+  .url-bar button {
+    height: 40px; padding: 0 20px;
+    background: var(--primary); color: #fff; border: none;
+    border-radius: var(--radius); font-size: 14px; font-weight: 600;
+    cursor: pointer; white-space: nowrap;
+  }
+  .url-bar button:hover { background: var(--primary-h); }
+  .url-bar button:disabled { opacity: .5; cursor: not-allowed; }
+
+  .stats { font-size: 13px; color: var(--text2); margin-top: 8px; }
+  .error { color: #dc2626; font-size: 13px; margin-top: 8px; display: none; }
+  .error.show { display: block; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 12px;
+  }
+  .item {
+    background: #f8f9fb; border: 1px solid var(--border);
+    border-radius: 6px; overflow: hidden; transition: box-shadow .15s;
+  }
+  .item:hover { box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+  .item .preview {
+    width: 100%; aspect-ratio: 16/10;
+    background: #eee; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; cursor: pointer;
+  }
+  .item .preview img { width: 100%; height: 100%; object-fit: cover; }
+  .item .preview .broken {
+    color: var(--text2); font-size: 12px; text-align: center; padding: 20px;
+  }
+  .item .info { padding: 8px 10px; }
+  .item .info .name {
+    font-size: 12px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; margin-bottom: 4px;
+  }
+  .item .info .meta {
+    font-size: 11px; color: var(--text2);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .item .info .meta a {
+    color: var(--primary); text-decoration: none; font-weight: 500;
+  }
+  .item .info .meta a:hover { text-decoration: underline; }
+
+  .loading {
+    text-align: center; padding: 40px 20px; color: var(--text2);
+  }
+  .spinner {
+    width: 28px; height: 28px; margin: 0 auto 12px;
+    border: 3px solid var(--border); border-top-color: var(--primary);
+    border-radius: 50%; animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty {
+    text-align: center; padding: 40px 20px; color: var(--text2);
+  }
+  .empty p { margin-top: 8px; font-size: 14px; line-height: 1.6; }
+
+  .footer {
+    text-align: center; padding: 16px; font-size: 12px;
+    color: var(--text2); border-top: 1px solid var(--border);
+    background: var(--surface); margin-top: 20px;
+  }
+
+  /* Lightbox */
+  .lightbox {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(0,0,0,.85);
+    display: none; align-items: center; justify-content: center;
+    padding: 20px; cursor: zoom-out;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 90vw; max-height: 90vh; object-fit: contain; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+    <circle cx="8.5" cy="8.5" r="1.5"/>
+    <polyline points="21 15 16 10 5 21"/>
+  </svg>
+  <h1>Image Crawler</h1>
+</div>
+
+<div class="container">
+  <div class="card">
+    <div class="card-body">
+      <div class="url-bar">
+        <input type="text" id="urlInput" placeholder="输入网页 URL，例如 https://example.com" autofocus>
+        <button id="crawlBtn" onclick="crawl()">提取图片</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="error" id="error"></div>
+    </div>
+  </div>
+
+  <div id="result"></div>
+</div>
+
+<div class="footer">
+  Image Crawler &mdash; 输入网址自动提取页面中的所有图片
+</div>
+
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <img id="lightboxImg" src="" alt="">
+</div>
+
+<script>
+const urlInput = document.getElementById('urlInput');
+const crawlBtn = document.getElementById('crawlBtn');
+const result = document.getElementById('result');
+const stats = document.getElementById('stats');
+const error = document.getElementById('error');
+const lightbox = document.getElementById('lightbox');
+const lightboxImg = document.getElementById('lightboxImg');
+
+urlInput.addEventListener('keydown', e => { if (e.key === 'Enter') crawl(); });
+
+async function crawl() {
+  const url = urlInput.value.trim();
+  if (!url) { showError('请输入 URL'); return; }
+
+  let finalUrl = url;
+  if (!/^https?:\/\//i.test(url)) finalUrl = 'https://' + url;
+
+  hideError();
+  crawlBtn.disabled = true;
+  crawlBtn.textContent = '提取中...';
+  result.innerHTML = '<div class="loading"><div class="spinner"></div><p>正在抓取页面...</p></div>';
+  stats.textContent = '';
+
+  try {
+    const res = await fetch('/api/crawl?url=' + encodeURIComponent(finalUrl));
+    if (!res.ok) { const txt = await res.text(); throw new Error(tryParse(txt)); }
+    const data = await res.json();
+
+    if (!data.images || data.images.length === 0) {
+      result.innerHTML = '<div class="empty"><p>没有找到图片</p></div>';
+      stats.textContent = '找到 0 张图片';
+      return;
+    }
+
+    stats.textContent = '找到 ' + data.images.length + ' 张图片';
+    renderImages(data.images);
+  } catch (e) {
+    showError(e.message);
+    result.innerHTML = '<div class="empty"><p style="color:#dc2626">抓取失败</p></div>';
+  } finally {
+    crawlBtn.disabled = false;
+    crawlBtn.textContent = '提取图片';
+  }
+}
+
+function renderImages(images) {
+  const items = images.map((img, i) => {
+    const sizeStr = img.size > 1048576 ? (img.size / 1048576).toFixed(1) + ' MB'
+      : img.size > 1024 ? Math.round(img.size / 1024) + ' KB'
+      : img.size + ' B';
+    const typeLabel = img.mime.replace('image/', '');
+    return '<div class="item">'
+      + '<div class="preview" onclick="previewImage(' + i + ')">'
+        + '<img src="/api/image?url=' + encodeURIComponent(img.url) + '" alt="' + esc(img.filename) + '" loading="lazy" onerror="this.onerror=null;this.parentNode.innerHTML=\'<div class=broken>加载失败</div>\'">'
+      + '</div>'
+      + '<div class="info">'
+        + '<div class="name" title="' + esc(img.filename) + '">' + esc(img.filename) + '</div>'
+        + '<div class="meta">'
+          + '<span>' + typeLabel + ' &middot; ' + sizeStr + '</span>'
+          + '<a href="/api/image?url=' + encodeURIComponent(img.url) + '" download="' + esc(img.filename) + '">下载</a>'
+        + '</div>'
+      + '</div>'
+    + '</div>';
+  }).join('');
+  result.innerHTML = '<div class="grid">' + items + '</div>';
+
+  window._images = images;
+}
+
+function previewImage(index) {
+  const img = window._images[index];
+  if (!img) return;
+  lightboxImg.src = '/api/image?url=' + encodeURIComponent(img.url);
+  lightbox.classList.add('open');
+}
+
+function closeLightbox() {
+  lightbox.classList.remove('open');
+  lightboxImg.src = '';
+}
+
+function showError(msg) {
+  error.textContent = msg;
+  error.className = 'error show';
+}
+
+function hideError() {
+  error.className = 'error';
+}
+
+function tryParse(txt) {
+  try { return JSON.parse(txt).error || txt; } catch(e) { return txt; }
+}
+
+function esc(s) {
+  var d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+</script>
+</body>
+</html>
